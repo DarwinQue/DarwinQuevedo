@@ -1,0 +1,5 @@
+{
+  "name": "InnovaScore - Evaluation System",
+  "description": "A real-time, mobile-friendly evaluation dashboard for the Digital Innovation Diploma. Features live ranking, judge scoring inputs, and automated certificate generation.",
+  "requestFramePermissions": []
+}
