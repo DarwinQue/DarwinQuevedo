@@ -15,7 +15,7 @@ if (!defined('AWI_GEMINI_API_KEY')) {
 }
 
 if (!defined('AWI_CONTACT_EMAIL')) {
-    define('AWI_CONTACT_EMAIL', 'consultoriaedq@gmail.com');
+    define('AWI_CONTACT_EMAIL', 'consultoriadeq@gmail.com');
 }
 
 if (!defined('AWI_AVATAR_URL')) {
@@ -168,8 +168,10 @@ if (!function_exists('awi_send_lead_email')) {
         }
 
         $subject = 'Nueva solicitud de cotización - AWI';
+        $tipo = ($lead['tipo'] ?? '') !== '' ? $lead['tipo'] : 'curso/servicio';
         $message = "Hola Darwin,\n\n"
             . "Nuevo prospecto desde el chat:\n\n"
+            . "Tipo: " . $tipo . "\n"
             . "Nombre/Empresa: " . ($lead['nombre'] ?? '') . "\n"
             . "Curso/Servicio: " . ($lead['curso'] ?? '') . "\n"
             . "Modalidad: " . ($lead['modalidad'] ?? '') . "\n"
@@ -227,13 +229,35 @@ if (!function_exists('awi_log_event')) {
     }
 }
 
+if (!function_exists('awi_build_course_buttons')) {
+    function awi_build_course_buttons() {
+        $kb = awi_get_knowledge_base();
+        $buttons = [];
+        foreach (($kb['courses'] ?? []) as $course) {
+            $buttons[] = '[BTN:' . $course . ']';
+        }
+        return implode(' ', $buttons);
+    }
+}
+
+if (!function_exists('awi_build_services_buttons')) {
+    function awi_build_services_buttons() {
+        $kb = awi_get_knowledge_base();
+        $buttons = [];
+        foreach (($kb['services'] ?? []) as $service) {
+            $buttons[] = '[BTN:' . $service . ']';
+        }
+        return implode(' ', $buttons);
+    }
+}
+
 if (!function_exists('awi_fast_reply')) {
     function awi_fast_reply($message) {
         $m = mb_strtolower(trim((string) $message));
         $kb = awi_get_knowledge_base();
 
         if ($m === '' || preg_match('/\b(hola|buenas|hello|inicio|empezar)\b/u', $m)) {
-            return "¡Hola! 👋 ¿Te ayudo con cursos, consultoría o cotización?\n[BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Redes y contacto]";
+            return "¡Hola! 👋 Te ayudo con cursos, servicios y cotizaciones.\n[BTN:Ver cursos] [BTN:Ver servicios] [BTN:Cotizar un curso] [BTN:Cotizar un servicio] [BTN:Redes y contacto]";
         }
 
         if (preg_match('/\b(whatsapp|contacto|linkedin|instagram|correo|email|redes|podcast|blog)\b/u', $m)) {
@@ -246,9 +270,9 @@ if (!function_exists('awi_fast_reply')) {
         }
 
         if (preg_match('/\b(curso|cursos|capacitaci[oó]n|in-company|in company)\b/u', $m)) {
-            return "Darwin tiene 21 cursos (8h) en modalidad presencial u online ⚡ ¿Qué área te interesa?\n"
-                . "1) IA e InsurTech  2) Fraude y Auditoría  3) Comercial/Clientes\n"
-                . "[BTN:IA e InsurTech] [BTN:Fraude y Auditoría] [BTN:Cotizar ahora]";
+            return "Estos son los 21 cursos disponibles (8h c/u) 📚:\n"
+                . "1) InsurTech 2) IA en Seguros 3) Big Data 4) Blockchain 5) Ciberseguridad 6) Disrupción 7) Fraude en Seguros 8) Fraude en Salud 9) Auditoría Forense 10) Fraude Corporativo 11) Canales Alternativos 12) Retención de Clientes 13) Experiencia del Cliente 14) Marketing Digital 15) Intermediación 4.0 16) Diseño de Productos 17) Innovación de Productos 18) Gobierno Corporativo 19) Transformación RRHH 20) Capacitación 4.0 21) Seguros Paramétricos.\n"
+                . awi_build_course_buttons() . " [BTN:Cotizar un curso] [BTN:Ver servicios]";
         }
 
         if (preg_match('/\b(ia e insurtech|insurtech|inteligencia artificial|big data|blockchain|ciberseguridad)\b/u', $m)) {
@@ -267,8 +291,9 @@ if (!function_exists('awi_fast_reply')) {
         }
 
         if (preg_match('/\b(servicio|servicios|consultor[ií]a|auditor[ií]a|proyecto|riesgo)\b/u', $m)) {
-            return "Servicios especializados disponibles ✅ " . implode(' • ', array_slice($kb['services'], 0, 5))
-                . ". ¿Quieres que te recomiende uno según tu objetivo? [BTN:Recomiéndame un servicio] [BTN:Cotizar ahora]";
+            return "Servicios disponibles ✅:\n"
+                . "1) Consultoría Estratégica y Riesgos 2) Auditoría y Control Interno 3) Formación Ejecutiva In-Company 4) Proyectos Estratégicos 5) Diagnóstico Digital/Ciberseguridad 6) IA aplicada a Seguros 7) Prevención de Fraude con IA.\n"
+                . awi_build_services_buttons() . " [BTN:Cotizar un servicio] [BTN:Ver cursos]";
         }
 
         if (preg_match('/\b(qu[ié]n eres|perfil|experiencia|darwin)\b/u', $m)) {
@@ -344,6 +369,30 @@ if (!function_exists('awi_handle_chat_request')) {
         $history = isset($payload['history']) && is_array($payload['history']) ? $payload['history'] : [];
         $sessionId = isset($payload['sessionId']) ? sanitize_text_field(wp_unslash($payload['sessionId'])) : '';
         $page = isset($payload['page']) ? esc_url_raw(wp_unslash($payload['page'])) : '';
+        $quoteLead = isset($payload['quoteLead']) && is_array($payload['quoteLead']) ? $payload['quoteLead'] : null;
+
+        if (is_array($quoteLead)) {
+            $lead = [
+                'nombre' => sanitize_text_field((string) ($quoteLead['nombre'] ?? '')),
+                'curso' => sanitize_text_field((string) ($quoteLead['curso'] ?? '')),
+                'modalidad' => sanitize_text_field((string) ($quoteLead['modalidad'] ?? '')),
+                'periodo' => sanitize_text_field((string) ($quoteLead['periodo'] ?? '')),
+                'email' => sanitize_email((string) ($quoteLead['email'] ?? '')),
+                'tipo' => sanitize_text_field((string) ($quoteLead['tipo'] ?? 'curso')),
+            ];
+            awi_send_lead_email($lead);
+            awi_increment_metric('leads', 1);
+            awi_log_event('lead_created', [
+                'session_id' => $sessionId,
+                'source' => 'quote-wizard',
+                'page' => $page,
+                'lead' => $lead,
+            ]);
+            wp_send_json([
+                'reply' => '¡Perfecto! ✅ Ya registré tu solicitud de cotización. Darwin o su equipo te responderán al correo indicado. [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Redes y contacto]',
+                'source' => 'quote-wizard',
+            ]);
+        }
 
         if ($message === '') {
             wp_send_json(['error' => 'El mensaje es obligatorio.'], 400);
@@ -610,11 +659,77 @@ if (!function_exists('awi_render_widget')) {
                     localStorage.setItem(storageKey, JSON.stringify(history.slice(-24)));
                 }
 
+                var quoteState = {
+                    active: false,
+                    step: 0,
+                    data: { tipo: '', nombre: '', curso: '', modalidad: '', periodo: '', email: '' }
+                };
+
+                function startQuote(tipo) {
+                    quoteState.active = true;
+                    quoteState.step = 1;
+                    quoteState.data = { tipo: tipo || 'curso', nombre: '', curso: '', modalidad: '', periodo: '', email: '' };
+                    renderMessage('bot', 'Excelente, iniciemos tu cotización ✅ ¿Cuál es tu Nombre o Empresa?');
+                }
+
+                async function submitQuoteLead() {
+                    var payload = {
+                        quoteLead: quoteState.data,
+                        sessionId: getSessionId(),
+                        page: pageUrl
+                    };
+                    var r = await fetch(ajaxUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    var data = await r.json();
+                    var reply = data.reply || 'Tu solicitud quedó registrada. [BTN:Ver cursos] [BTN:Redes y contacto]';
+                    renderMessage('bot', reply);
+                    var history = getHistory();
+                    setHistory(history.concat([{ sender: 'bot', text: reply }]));
+                    quoteState.active = false;
+                }
+
+                async function handleQuoteStep(value) {
+                    if (quoteState.step === 1) {
+                        quoteState.data.nombre = value;
+                        quoteState.step = 2;
+                        renderMessage('bot', 'Perfecto 👍 ¿Qué curso o servicio deseas cotizar exactamente?');
+                        return true;
+                    }
+                    if (quoteState.step === 2) {
+                        quoteState.data.curso = value;
+                        quoteState.step = 3;
+                        renderMessage('bot', '¿Qué modalidad prefieres? (presencial, virtual o conferencia)');
+                        return true;
+                    }
+                    if (quoteState.step === 3) {
+                        quoteState.data.modalidad = value;
+                        quoteState.step = 4;
+                        renderMessage('bot', '¿Para qué período o mes aproximado lo necesitas?');
+                        return true;
+                    }
+                    if (quoteState.step === 4) {
+                        quoteState.data.periodo = value;
+                        quoteState.step = 5;
+                        renderMessage('bot', 'Por último, indícame tu email de contacto 📩');
+                        return true;
+                    }
+                    if (quoteState.step === 5) {
+                        quoteState.data.email = value;
+                        quoteState.step = 6;
+                        await submitQuoteLead();
+                        return true;
+                    }
+                    return false;
+                }
+
                 function addQuickReplies(node, quickBtns) {
                     if (!quickBtns.length) return;
                     var wrap = document.createElement('div');
                     wrap.className = 'awi-quick-replies';
-                    quickBtns.slice(0, 4).forEach(function (label) {
+                    quickBtns.slice(0, 40).forEach(function (label) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
                         btn.className = 'awi-quick-btn';
@@ -650,7 +765,7 @@ if (!function_exists('awi_render_widget')) {
                     messagesNode.innerHTML = '';
                     var history = getHistory();
                     if (!history.length) {
-                        renderMessage('bot', '¡Hola! 👋 ¿En qué te ayudo hoy? [BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Redes y contacto]');
+                        renderMessage('bot', '¡Hola! 👋 ¿En qué te ayudo hoy? [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Cotizar un curso] [BTN:Cotizar un servicio] [BTN:Redes y contacto]');
                         return;
                     }
                     history.forEach(function (h) { renderMessage(h.sender, h.text); });
@@ -660,10 +775,29 @@ if (!function_exists('awi_render_widget')) {
                     var value = (text || '').trim();
                     if (!value) return;
 
+                    var normalized = value.toLowerCase();
                     var history = getHistory();
                     var nextHistory = history.concat([{ sender: 'user', text: value }]);
                     renderMessage('user', value);
                     input.value = '';
+
+                    if (normalized === 'cotizar un curso' || normalized === 'cotizar curso' || normalized === 'cotizar ahora') {
+                        startQuote('curso');
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'cotizar un servicio' || normalized === 'cotizar servicio') {
+                        startQuote('servicio');
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (quoteState.active) {
+                        var handled = await handleQuoteStep(value);
+                        if (handled) {
+                            setHistory(getHistory().concat([{ sender: 'user', text: value }]));
+                            return;
+                        }
+                    }
 
                     var typing = document.createElement('div');
                     typing.className = 'awi-message bot';
