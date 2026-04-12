@@ -312,6 +312,44 @@ if (!function_exists('awi_fast_reply')) {
     }
 }
 
+if (!function_exists('awi_precise_local_answer')) {
+    function awi_precise_local_answer($message) {
+        $m = mb_strtolower(trim((string) $message));
+        $kb = awi_get_knowledge_base();
+
+        if (preg_match('/\b(precio|cu[aá]nto cuesta|costo|inversi[oó]n|tarifa)\b/u', $m)) {
+            return "Para cotizar con precisión, indícame el curso/servicio, modalidad y período ✅ [BTN:Cotizar un curso] [BTN:Cotizar un servicio]";
+        }
+        if (preg_match('/\b(duraci[oó]n|horas|tiempo)\b/u', $m)) {
+            return "Los cursos In-Company duran 8 horas (1 jornada o 2 medias jornadas) ⏱️ [BTN:Ver cursos] [BTN:Cotizar un curso]";
+        }
+        if (preg_match('/\b(modalidad|presencial|virtual|online|conferencia)\b/u', $m)) {
+            return "Modalidades disponibles: presencial, virtual en vivo y conferencia 🎯 [BTN:Cotizar un curso] [BTN:Cotizar un servicio]";
+        }
+        if (preg_match('/\b(certificado|certificaci[oó]n)\b/u', $m)) {
+            return "Sí, los cursos incluyen certificado digital 📄 [BTN:Ver cursos] [BTN:Cotizar un curso]";
+        }
+        if (preg_match('/\b(cupos|asistentes|grupo|participantes)\b/u', $m)) {
+            return "Grupos típicos: 10 a 40 participantes (desde 5 en modalidad a la carta) 👥 [BTN:Cotizar un curso]";
+        }
+        if (preg_match('/\b(udemy)\b/u', $m)) {
+            return "Darwin tiene cursos en Udemy a tu ritmo 🎓 [LINK:Ver cursos en Udemy|{$kb['contact']['udemy']}] [BTN:Ver cursos In-Company]";
+        }
+        if (preg_match('/\b(whatsapp|contacto|linkedin|instagram|email|correo)\b/u', $m)) {
+            return "Contacto directo 🚀 [LINK:Escribir por WhatsApp|{$kb['contact']['whatsapp']}] [LINK:Enviar correo|{$kb['contact']['email']}] [LINK:Ver LinkedIn|{$kb['contact']['linkedin']}]";
+        }
+        if (preg_match('/\b(servicio|consultor[ií]a|auditor[ií]a|riesgo|fraude)\b/u', $m)) {
+            return "Puedo ayudarte con consultoría, auditoría, riesgos y fraude con IA 🛡️ ¿Qué objetivo tienes? [BTN:Ver servicios] [BTN:Cotizar un servicio]";
+        }
+        foreach (($kb['courses'] ?? []) as $course) {
+            if (mb_stripos($m, mb_strtolower($course)) !== false) {
+                return "Excelente elección: {$course} ✅ ¿Deseas cotizar este curso? [BTN:Cotizar un curso] [BTN:Ver servicios]";
+            }
+        }
+        return "Te ayudo de forma puntual 🙌 Escribe tu pregunta específica (ej: duración, modalidad, certificado, precio, curso o servicio) y te respondo al instante. [BTN:Ver cursos] [BTN:Ver servicios]";
+    }
+}
+
 if (!function_exists('awi_call_gemini_resilient')) {
     function awi_call_gemini_resilient($contents) {
         $models = json_decode(AWI_MODELS, true);
@@ -434,7 +472,7 @@ if (!function_exists('awi_handle_chat_request')) {
         if (AWI_GEMINI_API_KEY === 'REEMPLAZAR_CON_GEMINI_API_KEY') {
             $localReply = awi_fast_reply($message);
             if ($localReply === null) {
-                $localReply = "Puedo ayudarte con toda la información de cursos, servicios, Udemy, redes y cotizaciones ✅ Indícame qué necesitas. [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Cotizar un servicio]";
+                $localReply = awi_precise_local_answer($message);
             }
             awi_increment_metric('messages_bot', 1);
             awi_log_event('bot_reply', [
@@ -467,7 +505,7 @@ if (!function_exists('awi_handle_chat_request')) {
             awi_increment_metric('provider_errors', 1);
             $fallback = awi_fast_reply($message);
             if ($fallback === null) {
-                $fallback = 'Estoy temporalmente con alta demanda ⚠️. Si deseas, te atiendo de inmediato por contacto directo. [LINK:Escribir por WhatsApp|https://wa.me/584129384686] [BTN:Cotizar ahora]';
+                $fallback = awi_precise_local_answer($message);
             }
             awi_increment_metric('messages_bot', 1);
             awi_log_event('bot_reply', [
