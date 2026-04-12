@@ -582,7 +582,7 @@ if (!function_exists('awi_render_widget')) {
             .awi-subtitle{margin:6px 0 0;font-size:13px;line-height:1.4;opacity:.95}
             .awi-status{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.12);font-size:11px;font-weight:700;text-transform:uppercase}
             .awi-messages{padding:14px 14px 8px;overflow-y:auto;background:linear-gradient(180deg,#f8fdff 0%,#ffffff 52%,#f2fbfd 100%)}
-            .awi-message{max-width:84%;padding:12px 14px;border-radius:18px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin-bottom:10px}
+            .awi-message{max-width:88%;padding:12px 14px;border-radius:18px;font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word;margin-bottom:10px}
             .awi-message.user{margin-left:auto;background:linear-gradient(135deg,#0A1B3F,#102B52);color:#fff;border-bottom-right-radius:8px}
             .awi-message.bot{margin-right:auto;background:#fff;color:#16314f;border:1px solid rgba(24,197,216,.24);border-bottom-left-radius:8px}
             .awi-form-wrap{padding:12px 12px 10px;background:#fff;border-top:1px solid rgba(24,197,216,.16)}
@@ -621,6 +621,7 @@ if (!function_exists('awi_render_widget')) {
                 var eventUrl = <?php echo wp_json_encode(admin_url('admin-ajax.php?action=awi_chatbot_event')); ?>;
                 var storageKey = 'awi-chat-history-v3';
                 var sessionKey = 'awi-chat-session-v1';
+                var historyTtlMs = 30 * 60 * 1000; // 30 minutos sin interacción => reinicio automático.
                 var launcher = document.querySelector('.awi-launcher');
                 var panel = document.querySelector('.awi-panel');
                 var messagesNode = document.querySelector('.awi-messages');
@@ -657,10 +658,31 @@ if (!function_exists('awi_render_widget')) {
                 }
 
                 function getHistory() {
-                    try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch (e) { return []; }
+                    try {
+                        var raw = JSON.parse(localStorage.getItem(storageKey) || '{"items":[],"updatedAt":0}');
+                        if (Array.isArray(raw)) {
+                            return raw; // compatibilidad con formato anterior.
+                        }
+                        var updatedAt = Number(raw.updatedAt || 0);
+                        if (!updatedAt || (Date.now() - updatedAt) > historyTtlMs) {
+                            return [];
+                        }
+                        return Array.isArray(raw.items) ? raw.items : [];
+                    } catch (e) { return []; }
                 }
                 function setHistory(history) {
-                    localStorage.setItem(storageKey, JSON.stringify(history.slice(-24)));
+                    localStorage.setItem(storageKey, JSON.stringify({
+                        items: history.slice(-24),
+                        updatedAt: Date.now()
+                    }));
+                }
+
+                function clearConversation() {
+                    localStorage.removeItem(storageKey);
+                    quoteState.active = false;
+                    quoteState.step = 0;
+                    quoteState.data = { tipo: '', nombre: '', curso: '', modalidad: '', periodo: '', email: '' };
+                    selectionState = { type: '', value: '' };
                 }
 
                 var quoteState = {
@@ -743,17 +765,17 @@ if (!function_exists('awi_render_widget')) {
                 }
 
                 function showCoursesCatalog() {
-                    var msg = 'Cursos In-Company (21) 📚\\n' + courses.map(function (c, i) { return (i + 1) + ') ' + c; }).join(' | ') + '\\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso]';
+                    var msg = 'Cursos In-Company (21) 📚\\n\\n' + courses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\\n') + '\\n\\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
                 function showServicesCatalog() {
-                    var msg = 'Servicios disponibles ✅\\n' + services.map(function (s, i) { return (i + 1) + ') ' + s; }).join(' | ') + '\\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio]';
+                    var msg = 'Servicios disponibles ✅\\n\\n' + services.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\\n') + '\\n\\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
                 function showUdemyCatalog() {
-                    var msg = 'Cursos en Udemy 🎓\\n' + udemyCourses.map(function (c, i) { return (i + 1) + ') ' + c; }).join(' | ') + '\\n[LINK:Ver cursos en Udemy|https://www.udemy.com/user/darwin-antonio-quevedo-quintero/] [BTN:Cotizar un curso In-Company]';
+                    var msg = 'Cursos en Udemy 🎓\\n\\n' + udemyCourses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\\n') + '\\n\\n[LINK:Ver cursos en Udemy|https://www.udemy.com/user/darwin-antonio-quevedo-quintero/] [BTN:Cotizar un curso In-Company] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
@@ -816,6 +838,11 @@ if (!function_exists('awi_render_widget')) {
                     if (normalized === 'ver cursos') {
                         showCoursesCatalog();
                         setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'nuevo inicio' || normalized === 'reiniciar chat' || normalized === 'limpiar chat') {
+                        clearConversation();
+                        renderHistory();
                         return;
                     }
                     if (normalized === 'ver servicios') {
