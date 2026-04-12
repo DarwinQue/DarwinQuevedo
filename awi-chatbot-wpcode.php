@@ -700,9 +700,9 @@ if (!function_exists('awi_render_widget')) {
                     } else {
                         quoteState.step = 0;
                         if ((tipo || '') === 'servicio') {
-                            renderMessage('bot', 'Perfecto 👍 Selecciona el servicio que deseas cotizar:\\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' '));
+                            renderMessage('bot', 'Perfecto 👍 Selecciona el servicio que deseas cotizar:\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' '));
                         } else {
-                            renderMessage('bot', 'Perfecto 👍 Selecciona el curso que deseas cotizar:\\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy]');
+                            renderMessage('bot', 'Perfecto 👍 Selecciona el curso que deseas cotizar:\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy]');
                         }
                     }
                 }
@@ -769,17 +769,17 @@ if (!function_exists('awi_render_widget')) {
                 }
 
                 function showCoursesCatalog() {
-                    var msg = 'Cursos In-Company (21) 📚\\n\\n' + courses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\\n') + '\\n\\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Nuevo inicio]';
+                    var msg = 'Cursos In-Company (21) 📚\n\n' + courses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\n') + '\n\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
                 function showServicesCatalog() {
-                    var msg = 'Servicios disponibles ✅\\n\\n' + services.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\\n') + '\\n\\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio] [BTN:Nuevo inicio]';
+                    var msg = 'Servicios disponibles ✅\n\n' + services.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\n') + '\n\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
                 function showUdemyCatalog() {
-                    var msg = 'Cursos en Udemy 🎓\\n\\n' + udemyCourses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\\n') + '\\n\\n[LINK:Ver cursos en Udemy|https://www.udemy.com/user/darwin-antonio-quevedo-quintero/] [BTN:Cotizar un curso In-Company] [BTN:Nuevo inicio]';
+                    var msg = 'Cursos en Udemy 🎓\n\n' + udemyCourses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\n') + '\n\n[LINK:Ver cursos en Udemy|https://www.udemy.com/user/darwin-antonio-quevedo-quintero/] [BTN:Cotizar un curso In-Company] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
@@ -800,6 +800,7 @@ if (!function_exists('awi_render_widget')) {
 
                 function renderMessage(sender, text) {
                     var raw = String(text || '');
+                    raw = raw.replace(/\\n/g, '\n');
                     var quickBtns = [];
                     raw = raw.replace(/\[BTN:([^\]]+)\]/g, function (_, label) {
                         quickBtns.push(label.trim());
