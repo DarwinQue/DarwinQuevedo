@@ -699,7 +699,11 @@ if (!function_exists('awi_render_widget')) {
                         renderMessage('bot', 'Excelente ✅ Ya tomé: ' + selectedItem + '. ¿Cuál es tu Nombre o Empresa?');
                     } else {
                         quoteState.step = 0;
-                        renderMessage('bot', 'Excelente ✅ ¿Qué curso o servicio deseas cotizar exactamente?');
+                        if ((tipo || '') === 'servicio') {
+                            renderMessage('bot', 'Perfecto 👍 Selecciona el servicio que deseas cotizar:\\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' '));
+                        } else {
+                            renderMessage('bot', 'Perfecto 👍 Selecciona el curso que deseas cotizar:\\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy]');
+                        }
                     }
                 }
 
@@ -855,6 +859,22 @@ if (!function_exists('awi_render_widget')) {
                         setHistory(nextHistory);
                         return;
                     }
+                    if (normalized === 'cotizar ahora') {
+                        if (selectionState.type && selectionState.value) {
+                            startQuote(selectionState.type, selectionState.value);
+                        } else {
+                            renderMessage('bot', '¿Qué deseas cotizar? [BTN:Cotizar un curso] [BTN:Cotizar un servicio]');
+                        }
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (quoteState.active) {
+                        var handled = await handleQuoteStep(value);
+                        if (handled) {
+                            setHistory(getHistory().concat([{ sender: 'user', text: value }]));
+                            return;
+                        }
+                    }
                     if (isInList(courses, value)) {
                         selectionState = { type: 'curso', value: value };
                         renderMessage('bot', 'Excelente elección ✅ \"' + value + '\". ¿Deseas cotizar este curso ahora? [BTN:Cotizar este curso] [BTN:Ver otro curso] [BTN:Ver servicios]');
@@ -888,22 +908,17 @@ if (!function_exists('awi_render_widget')) {
                         return;
                     }
 
-                    if (normalized === 'cotizar un curso' || normalized === 'cotizar curso' || normalized === 'cotizar ahora') {
+                    if (normalized === 'cotizar un curso' || normalized === 'cotizar curso') {
+                        selectionState = { type: '', value: '' };
                         startQuote('curso');
                         setHistory(nextHistory);
                         return;
                     }
                     if (normalized === 'cotizar un servicio' || normalized === 'cotizar servicio') {
+                        selectionState = { type: '', value: '' };
                         startQuote('servicio');
                         setHistory(nextHistory);
                         return;
-                    }
-                    if (quoteState.active) {
-                        var handled = await handleQuoteStep(value);
-                        if (handled) {
-                            setHistory(getHistory().concat([{ sender: 'user', text: value }]));
-                            return;
-                        }
                     }
 
                     var typing = document.createElement('div');
