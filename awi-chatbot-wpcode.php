@@ -103,6 +103,38 @@ if (!function_exists('awi_get_knowledge_base')) {
                 'Consultoría en IA aplicada a Seguros',
                 'Prevención y Detección de Fraude con IA',
             ],
+            'course_descriptions' => [
+                'InsurTech y Tecnología' => 'Innovación y tendencias tecnológicas aplicadas al seguro.',
+                'Inteligencia Artificial en Seguros' => 'Aplicaciones prácticas de IA en procesos aseguradores.',
+                'Big Data en el Sector Asegurador' => 'Uso de datos para decisiones y segmentación de riesgos.',
+                'Blockchain y Contratos Inteligentes' => 'Automatización y trazabilidad con smart contracts.',
+                'Ciberseguridad en Seguros' => 'Controles clave para proteger información y operaciones.',
+                'Disrupción en la Actividad Aseguradora' => 'Nuevos modelos de negocio y transformación sectorial.',
+                'Tendencias de Fraude en Seguros' => 'Patrones actuales y estrategias de prevención.',
+                'Fraude en Salud' => 'Detección y auditoría en reclamos del ramo salud.',
+                'Auditoría Forense' => 'Metodologías para investigar irregularidades complejas.',
+                'Fraude Corporativo' => 'Prevención y respuesta ante fraude organizacional.',
+                'Canales de Distribución Alternativos' => 'Estrategias de venta y distribución no tradicionales.',
+                'Retención de Clientes' => 'Acciones para reducir churn y aumentar fidelización.',
+                'Experiencia del Cliente' => 'Diseño de journeys y mejora de satisfacción.',
+                'Marketing Digital para Aseguradoras' => 'Captación y posicionamiento en entornos digitales.',
+                'Intermediación de Seguros 4.0' => 'Evolución del rol del intermediario con tecnología.',
+                'Diseño de Productos de Seguros' => 'Creación de productos ajustados al mercado.',
+                'Innovación de Productos en Seguros' => 'Desarrollo ágil y validación de nuevas propuestas.',
+                'Gobierno Corporativo' => 'Buenas prácticas de dirección y control empresarial.',
+                'Transformación Tecnológica en RRHH' => 'Digitalización del talento y gestión interna.',
+                'Capacitación Corporativa 4.0' => 'Modelos modernos de formación organizacional.',
+                'Seguros Paramétricos' => 'Fundamentos y aplicación de coberturas basadas en índices.',
+            ],
+            'service_descriptions' => [
+                'Consultoría Estratégica y Gestión de Riesgos' => 'Evaluación integral, planes de mitigación y toma de decisiones.',
+                'Auditoría Estratégica y Control Interno' => 'Revisión de cumplimiento, control y eficiencia operativa.',
+                'Formación Ejecutiva y Programas In-Company' => 'Capacitación a medida para equipos técnicos y directivos.',
+                'Desarrollo y Supervisión de Proyectos Estratégicos' => 'Acompañamiento de iniciativas de transformación y mejora.',
+                'Diagnóstico de Madurez Digital y Ciberseguridad' => 'Medición de capacidades tecnológicas y exposición a riesgos.',
+                'Consultoría en IA aplicada a Seguros' => 'Diseño de casos de uso de IA con impacto de negocio.',
+                'Prevención y Detección de Fraude con IA' => 'Modelos y controles para identificar anomalías y fraude.',
+            ],
             'profile' => [
                 'ceo' => 'CEO y Fundador de Consultoría Empresarial DQ C.A.',
                 'experience' => 'Más de 20 años en seguros, finanzas, auditoría y liderazgo estratégico en LATAM.',
@@ -343,7 +375,8 @@ if (!function_exists('awi_precise_local_answer')) {
         }
         foreach (($kb['courses'] ?? []) as $course) {
             if (mb_stripos($m, mb_strtolower($course)) !== false) {
-                return "Excelente elección: {$course} ✅ ¿Deseas cotizar este curso? [BTN:Cotizar un curso] [BTN:Ver servicios]";
+                $desc = $kb['course_descriptions'][$course] ?? 'Curso especializado para el sector asegurador.';
+                return "Excelente elección: {$course} ✅ {$desc} ¿Deseas cotizar este curso? [BTN:Cotizar un curso] [BTN:Ver servicios]";
             }
         }
         return "Te ayudo de forma puntual 🙌 Escribe tu pregunta específica (ej: duración, modalidad, certificado, precio, curso o servicio) y te respondo al instante. [BTN:Ver cursos] [BTN:Ver servicios]";
@@ -670,6 +703,8 @@ if (!function_exists('awi_render_widget')) {
                 var courses = <?php echo wp_json_encode(awi_get_knowledge_base()['courses']); ?> || [];
                 var services = <?php echo wp_json_encode(awi_get_knowledge_base()['services']); ?> || [];
                 var udemyCourses = <?php echo wp_json_encode(awi_get_knowledge_base()['udemy']); ?> || [];
+                var courseDescriptions = <?php echo wp_json_encode(awi_get_knowledge_base()['course_descriptions']); ?> || {};
+                var serviceDescriptions = <?php echo wp_json_encode(awi_get_knowledge_base()['service_descriptions']); ?> || {};
                 var selectionState = { type: '', value: '' };
 
                 function getSessionId() {
@@ -807,12 +842,12 @@ if (!function_exists('awi_render_widget')) {
                 }
 
                 function showCoursesCatalog() {
-                    var msg = 'Cursos In-Company (21) 📚\n\n' + courses.map(function (c, i) { return (i + 1) + '. ' + c; }).join('\n') + '\n\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Nuevo inicio]';
+                    var msg = 'Cursos In-Company (21) 📚\n\n' + courses.map(function (c, i) { return (i + 1) + '. ' + c + ' — ' + (courseDescriptions[c] || 'Curso especializado para el sector asegurador.'); }).join('\n') + '\n\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
                 function showServicesCatalog() {
-                    var msg = 'Servicios disponibles ✅\n\n' + services.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\n') + '\n\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio] [BTN:Nuevo inicio]';
+                    var msg = 'Servicios disponibles ✅\n\n' + services.map(function (s, i) { return (i + 1) + '. ' + s + ' — ' + (serviceDescriptions[s] || 'Servicio especializado para aseguradoras y empresas.'); }).join('\n') + '\n\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio] [BTN:Nuevo inicio]';
                     renderMessage('bot', msg);
                 }
 
@@ -916,13 +951,13 @@ if (!function_exists('awi_render_widget')) {
                     }
                     if (isInList(courses, value)) {
                         selectionState = { type: 'curso', value: value };
-                        renderMessage('bot', 'Excelente elección ✅ \"' + value + '\". ¿Deseas cotizar este curso ahora? [BTN:Cotizar este curso] [BTN:Ver otro curso] [BTN:Ver servicios]');
+                        renderMessage('bot', 'Excelente elección ✅ \"' + value + '\".\nResumen: ' + (courseDescriptions[value] || 'Curso especializado para el sector asegurador.') + '\n¿Deseas cotizar este curso ahora? [BTN:Cotizar este curso] [BTN:Ver otro curso] [BTN:Ver servicios]');
                         setHistory(nextHistory);
                         return;
                     }
                     if (isInList(services, value)) {
                         selectionState = { type: 'servicio', value: value };
-                        renderMessage('bot', 'Perfecto ✅ Servicio seleccionado: \"' + value + '\". ¿Deseas cotizar este servicio? [BTN:Cotizar este servicio] [BTN:Ver otros servicios] [BTN:Ver cursos]');
+                        renderMessage('bot', 'Perfecto ✅ Servicio seleccionado: \"' + value + '\".\nResumen: ' + (serviceDescriptions[value] || 'Servicio especializado para aseguradoras y empresas.') + '\n¿Deseas cotizar este servicio? [BTN:Cotizar este servicio] [BTN:Ver otros servicios] [BTN:Ver cursos]');
                         setHistory(nextHistory);
                         return;
                     }
