@@ -15,7 +15,7 @@ if (!defined('AWI_GEMINI_API_KEY')) {
 }
 
 if (!defined('AWI_CONTACT_EMAIL')) {
-    define('AWI_CONTACT_EMAIL', 'consultoriadeq@gmail.com');
+    define('AWI_CONTACT_EMAIL', 'consultoriaedq@gmail.com');
 }
 
 if (!defined('AWI_AVATAR_URL')) {
