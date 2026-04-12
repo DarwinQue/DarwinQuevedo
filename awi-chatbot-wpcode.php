@@ -29,6 +29,14 @@ if (!defined('AWI_MODELS')) {
     ]));
 }
 
+if (!defined('AWI_SHEETS_WEBHOOK_URL')) {
+    /**
+     * URL de Web App de Google Apps Script para registrar tráfico/conversaciones en Google Sheets.
+     * Si está vacío, solo se guardan métricas internas en WordPress.
+     */
+    define('AWI_SHEETS_WEBHOOK_URL', '');
+}
+
 if (!function_exists('awi_get_knowledge_base')) {
     function awi_get_knowledge_base() {
         return [
@@ -136,6 +144,52 @@ if (!function_exists('awi_send_lead_email')) {
     }
 }
 
+if (!function_exists('awi_increment_metric')) {
+    function awi_increment_metric($name, $delta = 1) {
+        $dateKey = gmdate('Y-m-d');
+        $optionKey = 'awi_metrics_' . $dateKey;
+        $current = get_option($optionKey, []);
+        if (!is_array($current)) {
+            $current = [];
+        }
+        $current[$name] = (int) ($current[$name] ?? 0) + (int) $delta;
+        update_option($optionKey, $current, false);
+    }
+}
+
+if (!function_exists('awi_log_to_sheets')) {
+    function awi_log_to_sheets($payload) {
+        if (empty(AWI_SHEETS_WEBHOOK_URL) || !is_array($payload)) {
+            return;
+        }
+        wp_remote_post(AWI_SHEETS_WEBHOOK_URL, [
+            'timeout' => 4,
+            'blocking' => false,
+            'headers' => [
+                'Content-Type' => 'application/json',
+            ],
+            'body' => wp_json_encode($payload),
+        ]);
+    }
+}
+
+if (!function_exists('awi_log_event')) {
+    function awi_log_event($event, $data = []) {
+        $base = [
+            'event' => (string) $event,
+            'ts_utc' => gmdate('c'),
+            'site' => home_url('/'),
+            'ip_hash' => wp_hash((string) ($_SERVER['REMOTE_ADDR'] ?? 'na')),
+            'ua' => (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
+            'session_id' => sanitize_text_field((string) ($data['session_id'] ?? '')),
+            'message' => sanitize_textarea_field((string) ($data['message'] ?? '')),
+            'source' => sanitize_text_field((string) ($data['source'] ?? '')),
+            'page' => esc_url_raw((string) ($data['page'] ?? '')),
+        ];
+        awi_log_to_sheets(array_merge($base, $data));
+    }
+}
+
 if (!function_exists('awi_fast_reply')) {
     function awi_fast_reply($message) {
         $m = mb_strtolower(trim((string) $message));
@@ -223,24 +277,54 @@ if (!function_exists('awi_handle_chat_request')) {
         $payload = json_decode(file_get_contents('php://input'), true);
         $message = isset($payload['message']) ? sanitize_text_field(wp_unslash($payload['message'])) : '';
         $history = isset($payload['history']) && is_array($payload['history']) ? $payload['history'] : [];
+        $sessionId = isset($payload['sessionId']) ? sanitize_text_field(wp_unslash($payload['sessionId'])) : '';
+        $page = isset($payload['page']) ? esc_url_raw(wp_unslash($payload['page'])) : '';
 
         if ($message === '') {
             wp_send_json(['error' => 'El mensaje es obligatorio.'], 400);
         }
 
+        awi_increment_metric('messages_user', 1);
+        awi_log_event('user_message', [
+            'session_id' => $sessionId,
+            'message' => $message,
+            'page' => $page,
+        ]);
+
         // Atajo local para mayor agilidad y menor consumo de cuotas.
         $fast = awi_fast_reply($message);
         if ($fast !== null && empty($history)) {
+            awi_increment_metric('messages_bot', 1);
+            awi_log_event('bot_reply', [
+                'session_id' => $sessionId,
+                'message' => $fast,
+                'source' => 'fast-path',
+                'page' => $page,
+            ]);
             wp_send_json(['reply' => $fast, 'source' => 'fast-path']);
         }
 
         $cacheKey = 'awi_chat_' . md5(mb_strtolower(trim($message)) . '|' . md5(wp_json_encode(array_slice($history, -8))));
         $cached = get_transient($cacheKey);
         if ($cached !== false) {
+            awi_increment_metric('messages_bot', 1);
+            awi_log_event('bot_reply', [
+                'session_id' => $sessionId,
+                'message' => (string) $cached,
+                'source' => 'cache',
+                'page' => $page,
+            ]);
             wp_send_json(['reply' => $cached, 'source' => 'cache']);
         }
 
         if (AWI_GEMINI_API_KEY === 'REEMPLAZAR_CON_GEMINI_API_KEY') {
+            awi_increment_metric('messages_bot', 1);
+            awi_log_event('bot_reply', [
+                'session_id' => $sessionId,
+                'message' => 'safe-mode',
+                'source' => 'safe-mode',
+                'page' => $page,
+            ]);
             wp_send_json([
                 'reply' => 'Ahora mismo estoy en modo básico ⚠️. Puedo ayudarte con cursos, cotización y contacto directo. [BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Contactar por WhatsApp]',
                 'source' => 'safe-mode',
@@ -262,34 +346,103 @@ if (!function_exists('awi_handle_chat_request')) {
         $response = awi_call_gemini_resilient($contents);
         if (is_wp_error($response)) {
             // Fallback amable cuando hay límite de Gemini.
+            awi_increment_metric('provider_errors', 1);
             $fallback = awi_fast_reply($message);
             if ($fallback === null) {
                 $fallback = 'Estoy temporalmente con alta demanda ⚠️. Si deseas, te atiendo de inmediato por contacto directo. [LINK:Escribir por WhatsApp|https://wa.me/584129384686] [BTN:Cotizar ahora]';
             }
+            awi_increment_metric('messages_bot', 1);
+            awi_log_event('bot_reply', [
+                'session_id' => $sessionId,
+                'message' => $fallback,
+                'source' => 'provider-fallback',
+                'page' => $page,
+            ]);
             wp_send_json(['reply' => $fallback, 'source' => 'provider-fallback']);
         }
 
         $body = json_decode(wp_remote_retrieve_body($response), true);
         $reply = $body['candidates'][0]['content']['parts'][0]['text'] ?? '';
         if ($reply === '') {
+            awi_increment_metric('messages_bot', 1);
             wp_send_json(['reply' => 'No pude completar esta respuesta. ¿Te ayudo con cursos, cotización o contacto? [BTN:Ver cursos] [BTN:Cotizar ahora]']);
         }
 
         $parsed = awi_extract_lead_payload(awi_sanitize_reply($reply));
         if (!empty($parsed['lead'])) {
             awi_send_lead_email($parsed['lead']);
+            awi_increment_metric('leads', 1);
+            awi_log_event('lead_created', [
+                'session_id' => $sessionId,
+                'source' => 'gemini',
+                'page' => $page,
+                'lead' => $parsed['lead'],
+            ]);
         }
 
         if (!empty($parsed['reply'])) {
             set_transient($cacheKey, $parsed['reply'], 20 * MINUTE_IN_SECONDS);
         }
 
+        awi_increment_metric('messages_bot', 1);
+        awi_log_event('bot_reply', [
+            'session_id' => $sessionId,
+            'message' => (string) $parsed['reply'],
+            'source' => 'gemini',
+            'page' => $page,
+        ]);
         wp_send_json(['reply' => $parsed['reply']]);
+    }
+}
+
+if (!function_exists('awi_handle_chat_event')) {
+    function awi_handle_chat_event() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            wp_send_json(['error' => 'Método no permitido.'], 405);
+        }
+        $payload = json_decode(file_get_contents('php://input'), true);
+        $event = isset($payload['event']) ? sanitize_text_field(wp_unslash($payload['event'])) : '';
+        $sessionId = isset($payload['sessionId']) ? sanitize_text_field(wp_unslash($payload['sessionId'])) : '';
+        $page = isset($payload['page']) ? esc_url_raw(wp_unslash($payload['page'])) : '';
+
+        if ($event === 'chat_open') {
+            awi_increment_metric('chat_open', 1);
+        } elseif ($event === 'session_start') {
+            awi_increment_metric('sessions', 1);
+        }
+
+        awi_log_event($event ?: 'unknown_event', [
+            'session_id' => $sessionId,
+            'page' => $page,
+            'source' => 'frontend-event',
+        ]);
+
+        wp_send_json(['ok' => true]);
+    }
+}
+
+if (!function_exists('awi_get_metrics_today')) {
+    function awi_get_metrics_today() {
+        if (!is_user_logged_in() || !current_user_can('manage_options')) {
+            wp_send_json(['error' => 'No autorizado'], 403);
+        }
+        $todayKey = 'awi_metrics_' . gmdate('Y-m-d');
+        $current = get_option($todayKey, []);
+        if (!is_array($current)) {
+            $current = [];
+        }
+        wp_send_json([
+            'date_utc' => gmdate('Y-m-d'),
+            'metrics' => $current,
+        ]);
     }
 }
 
 add_action('wp_ajax_awi_chatbot', 'awi_handle_chat_request');
 add_action('wp_ajax_nopriv_awi_chatbot', 'awi_handle_chat_request');
+add_action('wp_ajax_awi_chatbot_event', 'awi_handle_chat_event');
+add_action('wp_ajax_nopriv_awi_chatbot_event', 'awi_handle_chat_event');
+add_action('wp_ajax_awi_chatbot_metrics', 'awi_get_metrics_today');
 
 if (!function_exists('awi_render_widget')) {
     function awi_render_widget() {
@@ -347,12 +500,39 @@ if (!function_exists('awi_render_widget')) {
         <script>
             (function () {
                 var ajaxUrl = <?php echo wp_json_encode(admin_url('admin-ajax.php?action=awi_chatbot')); ?>;
+                var eventUrl = <?php echo wp_json_encode(admin_url('admin-ajax.php?action=awi_chatbot_event')); ?>;
                 var storageKey = 'awi-chat-history-v3';
+                var sessionKey = 'awi-chat-session-v1';
                 var launcher = document.querySelector('.awi-launcher');
                 var panel = document.querySelector('.awi-panel');
                 var messagesNode = document.querySelector('.awi-messages');
                 var form = document.querySelector('.awi-form');
                 var input = document.querySelector('.awi-input');
+                var pageUrl = window.location.href;
+                var isNewSession = false;
+
+                function getSessionId() {
+                    var id = localStorage.getItem(sessionKey);
+                    if (!id) {
+                        id = 'awi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+                        localStorage.setItem(sessionKey, id);
+                        isNewSession = true;
+                    }
+                    return id;
+                }
+
+                function sendEvent(eventName) {
+                    fetch(eventUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ event: eventName, sessionId: getSessionId(), page: pageUrl })
+                    }).catch(function () {});
+                }
+
+                getSessionId();
+                if (isNewSession) {
+                    sendEvent('session_start');
+                }
 
                 function getHistory() {
                     try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch (e) { return []; }
@@ -425,7 +605,7 @@ if (!function_exists('awi_render_widget')) {
                         var r = await fetch(ajaxUrl, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ message: value, history: nextHistory.slice(-24) })
+                            body: JSON.stringify({ message: value, history: nextHistory.slice(-24), sessionId: getSessionId(), page: pageUrl })
                         });
                         var data = await r.json();
                         typing.remove();
@@ -443,6 +623,7 @@ if (!function_exists('awi_render_widget')) {
                 launcher.addEventListener('click', function () {
                     panel.classList.toggle('is-open');
                     if (panel.classList.contains('is-open')) {
+                        sendEvent('chat_open');
                         renderHistory();
                         input.focus();
                     }
