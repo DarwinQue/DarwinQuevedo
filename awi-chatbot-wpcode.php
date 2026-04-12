@@ -1,0 +1,461 @@
+<?php
+/**
+ * AWI Chatbot para WPCode (Optimizado)
+ * Tipo de snippet: PHP Snippet
+ * Inserción recomendada: Auto Insert / Run Everywhere
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+if (!defined('AWI_GEMINI_API_KEY')) {
+    // IMPORTANTE: reemplazar con tu API key real.
+    define('AWI_GEMINI_API_KEY', 'REEMPLAZAR_CON_GEMINI_API_KEY');
+}
+
+if (!defined('AWI_CONTACT_EMAIL')) {
+    define('AWI_CONTACT_EMAIL', 'consultoriaedq@gmail.com');
+}
+
+if (!defined('AWI_AVATAR_URL')) {
+    define('AWI_AVATAR_URL', 'https://darwinquevedo.com/wp-content/uploads/2026/04/ChatGPT-Image-18-mar-2026-19_39_47.png');
+}
+
+if (!defined('AWI_MODELS')) {
+    define('AWI_MODELS', wp_json_encode([
+        'gemini-2.5-flash',
+        'gemini-2.0-flash-lite',
+    ]));
+}
+
+if (!function_exists('awi_get_knowledge_base')) {
+    function awi_get_knowledge_base() {
+        return [
+            'contact' => [
+                'whatsapp' => 'https://wa.me/584129384686',
+                'email' => 'mailto:consultoriaedq@gmail.com',
+                'linkedin' => 'https://www.linkedin.com/in/darwinquevedo/',
+                'blog' => 'https://www.linkedin.com/newsletters/innovaci%C3%B3n-sector-seguros-7020806219002966016/',
+                'podcast' => 'https://open.spotify.com/episode/2pGryIt1RfW98RtPXjnTln',
+                'udemy' => 'https://www.udemy.com/user/darwin-antonio-quevedo-quintero/',
+            ],
+            'courses' => [
+                'InsurTech y Tecnología',
+                'Inteligencia Artificial en Seguros',
+                'Big Data en el Sector Asegurador',
+                'Blockchain y Contratos Inteligentes',
+                'Ciberseguridad en Seguros',
+                'Tendencias de Fraude en Seguros',
+                'Fraude en Salud',
+                'Auditoría Forense',
+                'Fraude Corporativo',
+                'Canales de Distribución Alternativos',
+                'Retención de Clientes',
+                'Experiencia del Cliente',
+                'Marketing Digital para Aseguradoras',
+                'Intermediación de Seguros 4.0',
+                'Diseño de Productos de Seguros',
+                'Innovación de Productos en Seguros',
+                'Gobierno Corporativo',
+                'Transformación Tecnológica en RRHH',
+                'Capacitación Corporativa 4.0',
+                'Seguros Paramétricos',
+            ],
+            'udemy' => [
+                'Inteligencia Artificial y Machine Learning en Seguros',
+                'Prevención del fraude organizacional y uso de datos',
+                'Prevención y Detección de Fraude en Seguros',
+                'Introducción a la Insurtech',
+                'Próximo: IA para Empresas (mayo 2026)',
+            ],
+        ];
+    }
+}
+
+if (!function_exists('awi_get_system_prompt')) {
+    function awi_get_system_prompt() {
+        return "Eres AWI, asistente virtual de Darwin Quevedo. Reglas: "
+            . "respuestas en español, muy cortas (máx 2-3 oraciones), claras, con emojis; "
+            . "no usar markdown; no enviar a buscar en otra web; "
+            . "si piden cotización, solicitar paso a paso: nombre/empresa, curso/servicio, modalidad, período y email; "
+            . "cuando tengas los 5 datos, agrega en la última línea: [GUARDAR_CITA:{...json...}].";
+    }
+}
+
+if (!function_exists('awi_sanitize_reply')) {
+    function awi_sanitize_reply($text) {
+        $text = (string) $text;
+        preg_match_all('/\[(BTN|LINK):[^\]]+\]/', $text, $m);
+        $markers = $m[0] ?? [];
+        $map = [];
+        foreach ($markers as $i => $marker) {
+            $k = "%%AWI{$i}%%";
+            $map[$k] = $marker;
+            $text = str_replace($marker, $k, $text);
+        }
+        $text = str_replace('**', '', $text);
+        $text = preg_replace('/__(.*?)__/s', '$1', $text);
+        $text = preg_replace('/^#{1,4}\s*/m', '', $text);
+        foreach ($map as $k => $v) {
+            $text = str_replace($k, $v, $text);
+        }
+        return trim((string) $text);
+    }
+}
+
+if (!function_exists('awi_extract_lead_payload')) {
+    function awi_extract_lead_payload($text) {
+        preg_match('/\[GUARDAR_CITA:\s*(\{.*?\})\s*\]/s', (string) $text, $matches);
+        if (empty($matches[1])) {
+            return ['reply' => trim((string) $text), 'lead' => null];
+        }
+        $lead = json_decode($matches[1], true);
+        $clean = trim((string) preg_replace('/\[GUARDAR_CITA:\s*(\{.*?\})\s*\]/s', '', (string) $text));
+        return ['reply' => $clean, 'lead' => is_array($lead) ? $lead : null];
+    }
+}
+
+if (!function_exists('awi_send_lead_email')) {
+    function awi_send_lead_email($lead) {
+        if (!is_array($lead)) {
+            return false;
+        }
+
+        $subject = 'Nueva solicitud de cotización - AWI';
+        $message = "Hola Darwin,\n\n"
+            . "Nuevo prospecto desde el chat:\n\n"
+            . "Nombre/Empresa: " . ($lead['nombre'] ?? '') . "\n"
+            . "Curso/Servicio: " . ($lead['curso'] ?? '') . "\n"
+            . "Modalidad: " . ($lead['modalidad'] ?? '') . "\n"
+            . "Período: " . ($lead['periodo'] ?? '') . "\n"
+            . "Email: " . ($lead['email'] ?? '') . "\n\n"
+            . "Saludos,\nAWI.";
+
+        return wp_mail(AWI_CONTACT_EMAIL, $subject, $message);
+    }
+}
+
+if (!function_exists('awi_fast_reply')) {
+    function awi_fast_reply($message) {
+        $m = mb_strtolower(trim((string) $message));
+        $kb = awi_get_knowledge_base();
+
+        if ($m === '' || preg_match('/\b(hola|buenas|hello|inicio|empezar)\b/u', $m)) {
+            return "¡Hola! 👋 ¿Te ayudo con cursos, consultoría o cotización?\n[BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Redes y contacto]";
+        }
+
+        if (preg_match('/\b(whatsapp|contacto|linkedin|instagram|correo|email|redes|podcast|blog)\b/u', $m)) {
+            return "Aquí tienes contacto directo 🚀\n[LINK:Escribir por WhatsApp|{$kb['contact']['whatsapp']}] [LINK:Enviar correo|{$kb['contact']['email']}] [LINK:Ver LinkedIn|{$kb['contact']['linkedin']}] [LINK:Ver blog|{$kb['contact']['blog']}]";
+        }
+
+        if (preg_match('/\b(udemy)\b/u', $m)) {
+            return "Cursos de Udemy (a tu ritmo) 🎓: " . implode(' • ', array_slice($kb['udemy'], 0, 4))
+                . "\n[LINK:Ver cursos en Udemy|{$kb['contact']['udemy']}] [BTN:Cotizar curso In-Company]";
+        }
+
+        if (preg_match('/\b(curso|cursos|capacitaci[oó]n|in-company|in company)\b/u', $m)) {
+            return "Darwin tiene 21 cursos (8h) en modalidad presencial u online ⚡ ¿Qué área te interesa?\n"
+                . "1) IA e InsurTech  2) Fraude y Auditoría  3) Comercial/Clientes\n"
+                . "[BTN:IA e InsurTech] [BTN:Fraude y Auditoría] [BTN:Cotizar ahora]";
+        }
+
+        if (preg_match('/\b(cotiz|propuesta|precio|presupuesto)\b/u', $m)) {
+            return "Perfecto ✅ Para cotizar, comparte primero tu Nombre o Empresa.\n[BTN:Enviar mi nombre] [BTN:Ver modalidades]";
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('awi_call_gemini_resilient')) {
+    function awi_call_gemini_resilient($contents) {
+        $models = json_decode(AWI_MODELS, true);
+        if (!is_array($models)) {
+            $models = ['gemini-2.0-flash-lite'];
+        }
+
+        $lock = (int) get_transient('awi_gemini_backoff_until');
+        if ($lock > time()) {
+            return new WP_Error('awi_backoff', 'Temporarily in backoff mode due to provider limits.');
+        }
+
+        foreach ($models as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent';
+            $response = wp_remote_post($url, [
+                'timeout' => 35,
+                'headers' => [
+                    'Content-Type' => 'application/json',
+                    'x-goog-api-key' => AWI_GEMINI_API_KEY,
+                ],
+                'body' => wp_json_encode([
+                    'system_instruction' => ['parts' => [['text' => awi_get_system_prompt()]]],
+                    'generationConfig' => ['temperature' => 0.25],
+                    'contents' => $contents,
+                ]),
+            ]);
+
+            if (is_wp_error($response)) {
+                continue;
+            }
+
+            $status = (int) wp_remote_retrieve_response_code($response);
+            if ($status === 429 || $status === 503) {
+                set_transient('awi_gemini_backoff_until', time() + 45, 45);
+                continue;
+            }
+
+            if ($status >= 200 && $status < 300) {
+                return $response;
+            }
+        }
+
+        return new WP_Error('awi_provider_unavailable', 'Gemini unavailable after fallback attempts.');
+    }
+}
+
+if (!function_exists('awi_handle_chat_request')) {
+    function awi_handle_chat_request() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            wp_send_json(['error' => 'Método no permitido.'], 405);
+        }
+
+        $payload = json_decode(file_get_contents('php://input'), true);
+        $message = isset($payload['message']) ? sanitize_text_field(wp_unslash($payload['message'])) : '';
+        $history = isset($payload['history']) && is_array($payload['history']) ? $payload['history'] : [];
+
+        if ($message === '') {
+            wp_send_json(['error' => 'El mensaje es obligatorio.'], 400);
+        }
+
+        // Atajo local para mayor agilidad y menor consumo de cuotas.
+        $fast = awi_fast_reply($message);
+        if ($fast !== null && empty($history)) {
+            wp_send_json(['reply' => $fast, 'source' => 'fast-path']);
+        }
+
+        $cacheKey = 'awi_chat_' . md5(mb_strtolower(trim($message)) . '|' . md5(wp_json_encode(array_slice($history, -8))));
+        $cached = get_transient($cacheKey);
+        if ($cached !== false) {
+            wp_send_json(['reply' => $cached, 'source' => 'cache']);
+        }
+
+        if (AWI_GEMINI_API_KEY === 'REEMPLAZAR_CON_GEMINI_API_KEY') {
+            wp_send_json([
+                'reply' => 'Ahora mismo estoy en modo básico ⚠️. Puedo ayudarte con cursos, cotización y contacto directo. [BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Contactar por WhatsApp]',
+                'source' => 'safe-mode',
+            ]);
+        }
+
+        $contents = [];
+        foreach (array_slice($history, -14) as $item) {
+            if (!is_array($item) || empty($item['text'])) {
+                continue;
+            }
+            $contents[] = [
+                'role' => (isset($item['sender']) && $item['sender'] === 'user') ? 'user' : 'model',
+                'parts' => [['text' => wp_strip_all_tags((string) $item['text'])]],
+            ];
+        }
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+
+        $response = awi_call_gemini_resilient($contents);
+        if (is_wp_error($response)) {
+            // Fallback amable cuando hay límite de Gemini.
+            $fallback = awi_fast_reply($message);
+            if ($fallback === null) {
+                $fallback = 'Estoy temporalmente con alta demanda ⚠️. Si deseas, te atiendo de inmediato por contacto directo. [LINK:Escribir por WhatsApp|https://wa.me/584129384686] [BTN:Cotizar ahora]';
+            }
+            wp_send_json(['reply' => $fallback, 'source' => 'provider-fallback']);
+        }
+
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        $reply = $body['candidates'][0]['content']['parts'][0]['text'] ?? '';
+        if ($reply === '') {
+            wp_send_json(['reply' => 'No pude completar esta respuesta. ¿Te ayudo con cursos, cotización o contacto? [BTN:Ver cursos] [BTN:Cotizar ahora]']);
+        }
+
+        $parsed = awi_extract_lead_payload(awi_sanitize_reply($reply));
+        if (!empty($parsed['lead'])) {
+            awi_send_lead_email($parsed['lead']);
+        }
+
+        if (!empty($parsed['reply'])) {
+            set_transient($cacheKey, $parsed['reply'], 20 * MINUTE_IN_SECONDS);
+        }
+
+        wp_send_json(['reply' => $parsed['reply']]);
+    }
+}
+
+add_action('wp_ajax_awi_chatbot', 'awi_handle_chat_request');
+add_action('wp_ajax_nopriv_awi_chatbot', 'awi_handle_chat_request');
+
+if (!function_exists('awi_render_widget')) {
+    function awi_render_widget() {
+        if (is_admin()) {
+            return;
+        }
+        ?>
+        <style>
+            .awi-launcher,.awi-panel,.awi-panel *{box-sizing:border-box}
+            .awi-launcher{position:fixed;right:20px;bottom:20px;z-index:999999;width:76px;height:76px;padding:0;border:3px solid #18C5D8;border-radius:999px;background:linear-gradient(145deg,#0A1B3F,#102B52);box-shadow:0 20px 48px rgba(10,27,63,.36);cursor:pointer;overflow:hidden}
+            .awi-launcher::after{content:"";position:absolute;inset:-10px;background:radial-gradient(circle,rgba(96,216,231,.35) 0%,rgba(96,216,231,0) 68%);z-index:0}
+            .awi-launcher img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover}
+            .awi-panel{position:fixed;right:20px;bottom:108px;z-index:999999;width:min(410px,calc(100vw - 24px));height:min(680px,calc(100vh - 128px));display:none;grid-template-rows:auto 1fr auto;overflow:hidden;border-radius:28px;background:#ffffff;box-shadow:0 28px 70px rgba(10,27,63,.24);border:1px solid rgba(24,197,216,.22);font-family:"Segoe UI",Arial,sans-serif}
+            .awi-panel.is-open{display:grid}
+            .awi-header{padding:18px 18px 14px;background:radial-gradient(circle at top right,rgba(96,216,231,.22),transparent 34%),linear-gradient(135deg,#0A1B3F 0%,#102B52 58%,#18C5D8 100%);color:#fff}
+            .awi-header-top{display:flex;align-items:center;gap:14px}
+            .awi-avatar{width:56px;height:56px;border-radius:999px;object-fit:cover;border:2px solid rgba(255,255,255,.75)}
+            .awi-title{margin:0;font-size:24px;line-height:1;font-weight:800}
+            .awi-subtitle{margin:6px 0 0;font-size:13px;line-height:1.4;opacity:.95}
+            .awi-status{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.12);font-size:11px;font-weight:700;text-transform:uppercase}
+            .awi-messages{padding:14px 14px 8px;overflow-y:auto;background:linear-gradient(180deg,#f8fdff 0%,#ffffff 52%,#f2fbfd 100%)}
+            .awi-message{max-width:84%;padding:12px 14px;border-radius:18px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin-bottom:10px}
+            .awi-message.user{margin-left:auto;background:linear-gradient(135deg,#0A1B3F,#102B52);color:#fff;border-bottom-right-radius:8px}
+            .awi-message.bot{margin-right:auto;background:#fff;color:#16314f;border:1px solid rgba(24,197,216,.24);border-bottom-left-radius:8px}
+            .awi-form-wrap{padding:12px 12px 10px;background:#fff;border-top:1px solid rgba(24,197,216,.16)}
+            .awi-form{display:grid;grid-template-columns:1fr auto;gap:8px}
+            .awi-input{width:100%;min-width:0;border-radius:14px;border:1px solid rgba(16,43,82,.14);padding:11px 12px;font-size:14px;background:#f9fdff}
+            .awi-send{border:0;border-radius:14px;padding:0 16px;background:linear-gradient(135deg,#18C5D8,#60D8E7);color:#0A1B3F;font-weight:800;cursor:pointer}
+            .awi-footnote{margin-top:8px;font-size:10px;line-height:1.3;color:#6b7f96;text-align:center}
+            .awi-quick-replies{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+            .awi-quick-btn{background:#f0f4fa;color:#0A1B3F;border:1px solid #c8d6e5;border-radius:16px;padding:6px 12px;font-size:12px;cursor:pointer}
+            .awi-link-btn{display:inline-block;background:linear-gradient(135deg,#0A1B3F,#1a3a6b);color:#fff!important;text-decoration:none;border-radius:8px;padding:6px 12px;font-size:12px;margin:4px 4px 0 0}
+        </style>
+        <button class="awi-launcher" type="button" aria-label="Abrir chat con AWI"><img src="<?php echo esc_url(AWI_AVATAR_URL); ?>" alt="Avatar de AWI" /></button>
+        <section class="awi-panel" aria-label="Chat AWI">
+            <header class="awi-header">
+                <div class="awi-header-top">
+                    <img class="awi-avatar" src="<?php echo esc_url(AWI_AVATAR_URL); ?>" alt="Avatar de AWI" />
+                    <div>
+                        <h3 class="awi-title">AWI</h3>
+                        <p class="awi-subtitle">Asistente virtual de Darwin Quevedo</p>
+                    </div>
+                </div>
+                <div class="awi-status">Disponible</div>
+            </header>
+            <div class="awi-messages" aria-live="polite"></div>
+            <div class="awi-form-wrap">
+                <form class="awi-form">
+                    <input class="awi-input" type="text" placeholder="Escribe tu pregunta..." maxlength="1000" />
+                    <button class="awi-send" type="submit">Enviar</button>
+                </form>
+                <div class="awi-footnote">Sistema automatizado. No monitorizado en tiempo real.</div>
+            </div>
+        </section>
+        <script>
+            (function () {
+                var ajaxUrl = <?php echo wp_json_encode(admin_url('admin-ajax.php?action=awi_chatbot')); ?>;
+                var storageKey = 'awi-chat-history-v3';
+                var launcher = document.querySelector('.awi-launcher');
+                var panel = document.querySelector('.awi-panel');
+                var messagesNode = document.querySelector('.awi-messages');
+                var form = document.querySelector('.awi-form');
+                var input = document.querySelector('.awi-input');
+
+                function getHistory() {
+                    try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch (e) { return []; }
+                }
+                function setHistory(history) {
+                    localStorage.setItem(storageKey, JSON.stringify(history.slice(-24)));
+                }
+
+                function addQuickReplies(node, quickBtns) {
+                    if (!quickBtns.length) return;
+                    var wrap = document.createElement('div');
+                    wrap.className = 'awi-quick-replies';
+                    quickBtns.slice(0, 4).forEach(function (label) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'awi-quick-btn';
+                        btn.textContent = label;
+                        btn.onclick = function () { sendMessage(label); };
+                        wrap.appendChild(btn);
+                    });
+                    node.appendChild(wrap);
+                }
+
+                function renderMessage(sender, text) {
+                    var raw = String(text || '');
+                    var quickBtns = [];
+                    raw = raw.replace(/\[BTN:([^\]]+)\]/g, function (_, label) {
+                        quickBtns.push(label.trim());
+                        return '';
+                    });
+                    raw = raw.replace(/\[LINK:([^|]+)\|([^\]]+)\]/g, function (_, label, url) {
+                        return '<a href="' + url + '" target="_blank" class="awi-link-btn">' + label.trim() + '</a>';
+                    });
+
+                    var row = document.createElement('div');
+                    var bubble = document.createElement('div');
+                    bubble.className = 'awi-message ' + sender;
+                    bubble.innerHTML = raw.trim();
+                    row.appendChild(bubble);
+                    messagesNode.appendChild(row);
+                    if (sender === 'bot') addQuickReplies(row, quickBtns);
+                    messagesNode.scrollTop = messagesNode.scrollHeight;
+                }
+
+                function renderHistory() {
+                    messagesNode.innerHTML = '';
+                    var history = getHistory();
+                    if (!history.length) {
+                        renderMessage('bot', '¡Hola! 👋 ¿En qué te ayudo hoy? [BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Redes y contacto]');
+                        return;
+                    }
+                    history.forEach(function (h) { renderMessage(h.sender, h.text); });
+                }
+
+                async function sendMessage(text) {
+                    var value = (text || '').trim();
+                    if (!value) return;
+
+                    var history = getHistory();
+                    var nextHistory = history.concat([{ sender: 'user', text: value }]);
+                    renderMessage('user', value);
+                    input.value = '';
+
+                    var typing = document.createElement('div');
+                    typing.className = 'awi-message bot';
+                    typing.textContent = 'Escribiendo...';
+                    messagesNode.appendChild(typing);
+
+                    try {
+                        var r = await fetch(ajaxUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ message: value, history: nextHistory.slice(-24) })
+                        });
+                        var data = await r.json();
+                        typing.remove();
+                        var reply = data.reply || 'No pude procesar tu solicitud. [BTN:Reintentar]';
+                        renderMessage('bot', reply);
+                        setHistory(nextHistory.concat([{ sender: 'bot', text: reply }]));
+                    } catch (e) {
+                        typing.remove();
+                        var fallback = 'Hubo un problema de conexión ⚠️. [BTN:Reintentar] [BTN:Redes y contacto]';
+                        renderMessage('bot', fallback);
+                        setHistory(nextHistory.concat([{ sender: 'bot', text: fallback }]));
+                    }
+                }
+
+                launcher.addEventListener('click', function () {
+                    panel.classList.toggle('is-open');
+                    if (panel.classList.contains('is-open')) {
+                        renderHistory();
+                        input.focus();
+                    }
+                });
+
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    sendMessage(input.value);
+                });
+            })();
+        </script>
+        <?php
+    }
+}
+
+add_action('wp_footer', 'awi_render_widget', 100);
