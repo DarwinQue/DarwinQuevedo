@@ -750,6 +750,12 @@ if (!function_exists('awi_render_widget')) {
                     }));
                 }
 
+                function appendHistory(sender, text) {
+                    var h = getHistory();
+                    h.push({ sender: sender, text: String(text || '') });
+                    setHistory(h);
+                }
+
                 function clearConversation() {
                     localStorage.removeItem(storageKey);
                     quoteState.active = false;
@@ -794,8 +800,7 @@ if (!function_exists('awi_render_widget')) {
                     var data = await r.json();
                     var reply = data.reply || 'Tu solicitud quedó registrada. [BTN:Ver cursos] [BTN:Redes y contacto]';
                     renderMessage('bot', reply);
-                    var history = getHistory();
-                    setHistory(history.concat([{ sender: 'bot', text: reply }]));
+                    appendHistory('bot', reply);
                     quoteState.active = false;
                 }
 
@@ -813,7 +818,7 @@ if (!function_exists('awi_render_widget')) {
                         return true;
                     }
                     if (quoteState.step === 2) {
-                        if (value.indexOf('@') === -1) {
+                        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) {
                             renderMessage('bot', 'Ese correo parece inválido. Por favor escribe un email válido 📩');
                             return true;
                         }
@@ -871,16 +876,39 @@ if (!function_exists('awi_render_widget')) {
                     node.appendChild(wrap);
                 }
 
+                function escapeHtml(str) {
+                    return String(str)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/\"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                }
+
+                function safeUrl(url) {
+                    var u = String(url || '').trim();
+                    if (u.indexOf('mailto:') === 0) return u;
+                    if (u.indexOf('https://') === 0 || u.indexOf('http://') === 0) return u;
+                    return '#';
+                }
+
                 function renderMessage(sender, text) {
                     var raw = String(text || '');
                     raw = raw.replace(/\\n/g, '\n');
                     var quickBtns = [];
+                    var links = [];
                     raw = raw.replace(/\[BTN:([^\]]+)\]/g, function (_, label) {
                         quickBtns.push(label.trim());
                         return '';
                     });
                     raw = raw.replace(/\[LINK:([^|]+)\|([^\]]+)\]/g, function (_, label, url) {
-                        return '<a href="' + url + '" target="_blank" class="awi-link-btn">' + label.trim() + '</a>';
+                        var token = '%%LINK' + links.length + '%%';
+                        links.push({ label: label.trim(), url: safeUrl(url) });
+                        return token;
+                    });
+                    raw = escapeHtml(raw);
+                    links.forEach(function (l, idx) {
+                        raw = raw.replace('%%LINK' + idx + '%%', '<a href="' + l.url + '" target="_blank" rel="noopener noreferrer" class="awi-link-btn">' + escapeHtml(l.label) + '</a>');
                     });
 
                     var row = document.createElement('div');
@@ -915,7 +943,7 @@ if (!function_exists('awi_render_widget')) {
 
                     if (normalized === 'ver cursos') {
                         showCoursesCatalog();
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'nuevo inicio' || normalized === 'reiniciar chat' || normalized === 'limpiar chat') {
@@ -925,12 +953,12 @@ if (!function_exists('awi_render_widget')) {
                     }
                     if (normalized === 'ver servicios') {
                         showServicesCatalog();
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'ver cursos udemy' || normalized === 'udemy' || normalized === 'cursos en udemy') {
                         showUdemyCatalog();
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'cotizar ahora') {
@@ -939,59 +967,59 @@ if (!function_exists('awi_render_widget')) {
                         } else {
                             renderMessage('bot', '¿Qué deseas cotizar? [BTN:Cotizar un curso] [BTN:Cotizar un servicio]');
                         }
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (quoteState.active) {
                         var handled = await handleQuoteStep(value);
                         if (handled) {
-                            setHistory(getHistory().concat([{ sender: 'user', text: value }]));
+                            appendHistory('user', value);
                             return;
                         }
                     }
                     if (isInList(courses, value)) {
                         selectionState = { type: 'curso', value: value };
                         renderMessage('bot', 'Excelente elección ✅ \"' + value + '\".\nResumen: ' + (courseDescriptions[value] || 'Curso especializado para el sector asegurador.') + '\n¿Deseas cotizar este curso ahora? [BTN:Cotizar este curso] [BTN:Ver otro curso] [BTN:Ver servicios]');
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (isInList(services, value)) {
                         selectionState = { type: 'servicio', value: value };
                         renderMessage('bot', 'Perfecto ✅ Servicio seleccionado: \"' + value + '\".\nResumen: ' + (serviceDescriptions[value] || 'Servicio especializado para aseguradoras y empresas.') + '\n¿Deseas cotizar este servicio? [BTN:Cotizar este servicio] [BTN:Ver otros servicios] [BTN:Ver cursos]');
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'cotizar este curso' && selectionState.type === 'curso' && selectionState.value) {
                         startQuote('curso', selectionState.value);
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'cotizar este servicio' && selectionState.type === 'servicio' && selectionState.value) {
                         startQuote('servicio', selectionState.value);
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'ver otro curso') {
                         showCoursesCatalog();
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'ver otros servicios') {
                         showServicesCatalog();
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
 
                     if (normalized === 'cotizar un curso' || normalized === 'cotizar curso') {
                         selectionState = { type: '', value: '' };
                         startQuote('curso');
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
                     if (normalized === 'cotizar un servicio' || normalized === 'cotizar servicio') {
                         selectionState = { type: '', value: '' };
                         startQuote('servicio');
-                        setHistory(nextHistory);
+                        appendHistory('user', value);
                         return;
                     }
 
