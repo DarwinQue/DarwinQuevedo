@@ -54,6 +54,7 @@ if (!function_exists('awi_get_knowledge_base')) {
                 'Big Data en el Sector Asegurador',
                 'Blockchain y Contratos Inteligentes',
                 'Ciberseguridad en Seguros',
+                'Disrupción en la Actividad Aseguradora',
                 'Tendencias de Fraude en Seguros',
                 'Fraude en Salud',
                 'Auditoría Forense',
@@ -69,6 +70,42 @@ if (!function_exists('awi_get_knowledge_base')) {
                 'Transformación Tecnológica en RRHH',
                 'Capacitación Corporativa 4.0',
                 'Seguros Paramétricos',
+            ],
+            'course_areas' => [
+                'ia_insurtech' => [
+                    'InsurTech',
+                    'Inteligencia Artificial en Seguros',
+                    'Big Data en Seguros',
+                    'Blockchain en Seguros',
+                    'Ciberseguridad en Seguros',
+                    'Disrupción Aseguradora',
+                ],
+                'fraude_auditoria' => [
+                    'Tendencias de Fraude',
+                    'Fraude en Salud',
+                    'Auditoría Forense',
+                    'Fraude Corporativo',
+                ],
+                'comercial_clientes' => [
+                    'Canales de Distribución',
+                    'Retención de Clientes',
+                    'Experiencia del Cliente',
+                    'Marketing Digital',
+                    'Intermediación 4.0',
+                ],
+            ],
+            'services' => [
+                'Consultoría Estratégica y Gestión de Riesgos',
+                'Auditoría Estratégica y Control Interno',
+                'Formación Ejecutiva y Programas In-Company',
+                'Desarrollo y Supervisión de Proyectos Estratégicos',
+                'Diagnóstico de Madurez Digital y Ciberseguridad',
+                'Consultoría en IA aplicada a Seguros',
+                'Prevención y Detección de Fraude con IA',
+            ],
+            'profile' => [
+                'ceo' => 'CEO y Fundador de Consultoría Empresarial DQ C.A.',
+                'experience' => 'Más de 20 años en seguros, finanzas, auditoría y liderazgo estratégico en LATAM.',
             ],
             'udemy' => [
                 'Inteligencia Artificial y Machine Learning en Seguros',
@@ -214,8 +251,36 @@ if (!function_exists('awi_fast_reply')) {
                 . "[BTN:IA e InsurTech] [BTN:Fraude y Auditoría] [BTN:Cotizar ahora]";
         }
 
+        if (preg_match('/\b(ia e insurtech|insurtech|inteligencia artificial|big data|blockchain|ciberseguridad)\b/u', $m)) {
+            return "Área IA e InsurTech 🚀 Cursos clave: " . implode(' • ', array_slice($kb['course_areas']['ia_insurtech'], 0, 6))
+                . ". Modalidad: presencial u online (8h). [BTN:Cotizar ahora] [BTN:Ver otras áreas]";
+        }
+
+        if (preg_match('/\b(fraude|auditor[ií]a forense|fraude en salud)\b/u', $m)) {
+            return "Área Fraude y Auditoría 🛡️ Cursos: " . implode(' • ', array_slice($kb['course_areas']['fraude_auditoria'], 0, 4))
+                . ". Ideal para equipos de riesgo, control y cumplimiento. [BTN:Cotizar ahora] [BTN:Ver otras áreas]";
+        }
+
+        if (preg_match('/\b(clientes|marketing|comercial|canales|intermediaci[oó]n)\b/u', $m)) {
+            return "Área Comercial y Clientes 📈 Cursos: " . implode(' • ', array_slice($kb['course_areas']['comercial_clientes'], 0, 5))
+                . ". [BTN:Cotizar ahora] [BTN:Ver otras áreas]";
+        }
+
+        if (preg_match('/\b(servicio|servicios|consultor[ií]a|auditor[ií]a|proyecto|riesgo)\b/u', $m)) {
+            return "Servicios especializados disponibles ✅ " . implode(' • ', array_slice($kb['services'], 0, 5))
+                . ". ¿Quieres que te recomiende uno según tu objetivo? [BTN:Recomiéndame un servicio] [BTN:Cotizar ahora]";
+        }
+
+        if (preg_match('/\b(qu[ié]n eres|perfil|experiencia|darwin)\b/u', $m)) {
+            return "Darwin Quevedo: {$kb['profile']['ceo']} {$kb['profile']['experience']} 🎯 [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Contacto directo]";
+        }
+
         if (preg_match('/\b(cotiz|propuesta|precio|presupuesto)\b/u', $m)) {
             return "Perfecto ✅ Para cotizar, comparte primero tu Nombre o Empresa.\n[BTN:Enviar mi nombre] [BTN:Ver modalidades]";
+        }
+
+        if (preg_match('/\b(redes|linkedin|instagram|tiktok|whatsapp|email|correo|contacto)\b/u', $m)) {
+            return "Contacto directo 🔗 [LINK:Escribir por WhatsApp|{$kb['contact']['whatsapp']}] [LINK:Enviar correo|{$kb['contact']['email']}] [LINK:Ver LinkedIn|{$kb['contact']['linkedin']}] [LINK:Ver blog en LinkedIn|{$kb['contact']['blog']}]";
         }
 
         return null;
@@ -318,15 +383,19 @@ if (!function_exists('awi_handle_chat_request')) {
         }
 
         if (AWI_GEMINI_API_KEY === 'REEMPLAZAR_CON_GEMINI_API_KEY') {
+            $localReply = awi_fast_reply($message);
+            if ($localReply === null) {
+                $localReply = "Puedo ayudarte con toda la información de cursos, servicios, redes y cotizaciones ✅ Indícame qué necesitas (ej: 'curso de fraude', 'consultoría', 'Udemy' o 'cotizar'). [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Cotizar ahora]";
+            }
             awi_increment_metric('messages_bot', 1);
             awi_log_event('bot_reply', [
                 'session_id' => $sessionId,
-                'message' => 'safe-mode',
+                'message' => $localReply,
                 'source' => 'safe-mode',
                 'page' => $page,
             ]);
             wp_send_json([
-                'reply' => 'Ahora mismo estoy en modo básico ⚠️. Puedo ayudarte con cursos, cotización y contacto directo. [BTN:Ver cursos] [BTN:Cotizar ahora] [BTN:Contactar por WhatsApp]',
+                'reply' => $localReply,
                 'source' => 'safe-mode',
             ]);
         }
