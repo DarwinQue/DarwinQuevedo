@@ -257,7 +257,7 @@ if (!function_exists('awi_fast_reply')) {
         $kb = awi_get_knowledge_base();
 
         if ($m === '' || preg_match('/\b(hola|buenas|hello|inicio|empezar)\b/u', $m)) {
-            return "¡Hola! 👋 Te ayudo con cursos, servicios y cotizaciones.\n[BTN:Ver cursos] [BTN:Ver servicios] [BTN:Cotizar un curso] [BTN:Cotizar un servicio] [BTN:Redes y contacto]";
+            return "¡Hola! 👋 Te ayudo con cursos, servicios, Udemy y cotizaciones.\n[BTN:Ver cursos] [BTN:Ver servicios] [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Cotizar un servicio] [BTN:Redes y contacto]";
         }
 
         if (preg_match('/\b(whatsapp|contacto|linkedin|instagram|correo|email|redes|podcast|blog)\b/u', $m)) {
@@ -434,7 +434,7 @@ if (!function_exists('awi_handle_chat_request')) {
         if (AWI_GEMINI_API_KEY === 'REEMPLAZAR_CON_GEMINI_API_KEY') {
             $localReply = awi_fast_reply($message);
             if ($localReply === null) {
-                $localReply = "Puedo ayudarte con toda la información de cursos, servicios, redes y cotizaciones ✅ Indícame qué necesitas (ej: 'curso de fraude', 'consultoría', 'Udemy' o 'cotizar'). [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Cotizar ahora]";
+                $localReply = "Puedo ayudarte con toda la información de cursos, servicios, Udemy, redes y cotizaciones ✅ Indícame qué necesitas. [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Cotizar un servicio]";
             }
             awi_increment_metric('messages_bot', 1);
             awi_log_event('bot_reply', [
@@ -628,6 +628,10 @@ if (!function_exists('awi_render_widget')) {
                 var input = document.querySelector('.awi-input');
                 var pageUrl = window.location.href;
                 var isNewSession = false;
+                var courses = <?php echo wp_json_encode(awi_get_knowledge_base()['courses']); ?> || [];
+                var services = <?php echo wp_json_encode(awi_get_knowledge_base()['services']); ?> || [];
+                var udemyCourses = <?php echo wp_json_encode(awi_get_knowledge_base()['udemy']); ?> || [];
+                var selectionState = { type: '', value: '' };
 
                 function getSessionId() {
                     var id = localStorage.getItem(sessionKey);
@@ -665,11 +669,16 @@ if (!function_exists('awi_render_widget')) {
                     data: { tipo: '', nombre: '', curso: '', modalidad: '', periodo: '', email: '' }
                 };
 
-                function startQuote(tipo) {
+                function startQuote(tipo, selectedItem) {
                     quoteState.active = true;
-                    quoteState.step = 1;
-                    quoteState.data = { tipo: tipo || 'curso', nombre: '', curso: '', modalidad: '', periodo: '', email: '' };
-                    renderMessage('bot', 'Excelente, iniciemos tu cotización ✅ ¿Cuál es tu Nombre o Empresa?');
+                    quoteState.data = { tipo: tipo || 'curso', nombre: '', curso: selectedItem || '', modalidad: '', periodo: '', email: '' };
+                    if (selectedItem) {
+                        quoteState.step = 1;
+                        renderMessage('bot', 'Excelente ✅ Ya tomé: ' + selectedItem + '. ¿Cuál es tu Nombre o Empresa?');
+                    } else {
+                        quoteState.step = 0;
+                        renderMessage('bot', 'Excelente ✅ ¿Qué curso o servicio deseas cotizar exactamente?');
+                    }
                 }
 
                 async function submitQuoteLead() {
@@ -692,14 +701,24 @@ if (!function_exists('awi_render_widget')) {
                 }
 
                 async function handleQuoteStep(value) {
+                    if (quoteState.step === 0) {
+                        quoteState.data.curso = value;
+                        quoteState.step = 1;
+                        renderMessage('bot', 'Perfecto 👍 ¿Cuál es tu Nombre o Empresa?');
+                        return true;
+                    }
                     if (quoteState.step === 1) {
                         quoteState.data.nombre = value;
                         quoteState.step = 2;
-                        renderMessage('bot', 'Perfecto 👍 ¿Qué curso o servicio deseas cotizar exactamente?');
+                        renderMessage('bot', 'Gracias. ¿Cuál es tu email de contacto 📩?');
                         return true;
                     }
                     if (quoteState.step === 2) {
-                        quoteState.data.curso = value;
+                        if (value.indexOf('@') === -1) {
+                            renderMessage('bot', 'Ese correo parece inválido. Por favor escribe un email válido 📩');
+                            return true;
+                        }
+                        quoteState.data.email = value;
                         quoteState.step = 3;
                         renderMessage('bot', '¿Qué modalidad prefieres? (presencial, virtual o conferencia)');
                         return true;
@@ -713,16 +732,29 @@ if (!function_exists('awi_render_widget')) {
                     if (quoteState.step === 4) {
                         quoteState.data.periodo = value;
                         quoteState.step = 5;
-                        renderMessage('bot', 'Por último, indícame tu email de contacto 📩');
-                        return true;
-                    }
-                    if (quoteState.step === 5) {
-                        quoteState.data.email = value;
-                        quoteState.step = 6;
                         await submitQuoteLead();
                         return true;
                     }
                     return false;
+                }
+
+                function isInList(list, value) {
+                    return list.some(function (x) { return String(x).toLowerCase() === String(value).toLowerCase(); });
+                }
+
+                function showCoursesCatalog() {
+                    var msg = 'Cursos In-Company (21) 📚\\n' + courses.map(function (c, i) { return (i + 1) + ') ' + c; }).join(' | ') + '\\n' + courses.map(function (c) { return '[BTN:' + c + ']'; }).join(' ') + ' [BTN:Ver cursos Udemy] [BTN:Cotizar un curso]';
+                    renderMessage('bot', msg);
+                }
+
+                function showServicesCatalog() {
+                    var msg = 'Servicios disponibles ✅\\n' + services.map(function (s, i) { return (i + 1) + ') ' + s; }).join(' | ') + '\\n' + services.map(function (s) { return '[BTN:' + s + ']'; }).join(' ') + ' [BTN:Cotizar un servicio]';
+                    renderMessage('bot', msg);
+                }
+
+                function showUdemyCatalog() {
+                    var msg = 'Cursos en Udemy 🎓\\n' + udemyCourses.map(function (c, i) { return (i + 1) + ') ' + c; }).join(' | ') + '\\n[LINK:Ver cursos en Udemy|https://www.udemy.com/user/darwin-antonio-quevedo-quintero/] [BTN:Cotizar un curso In-Company]';
+                    renderMessage('bot', msg);
                 }
 
                 function addQuickReplies(node, quickBtns) {
@@ -765,7 +797,7 @@ if (!function_exists('awi_render_widget')) {
                     messagesNode.innerHTML = '';
                     var history = getHistory();
                     if (!history.length) {
-                        renderMessage('bot', '¡Hola! 👋 ¿En qué te ayudo hoy? [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Cotizar un curso] [BTN:Cotizar un servicio] [BTN:Redes y contacto]');
+                        renderMessage('bot', '¡Hola! 👋 ¿En qué te ayudo hoy? [BTN:Ver cursos] [BTN:Ver servicios] [BTN:Ver cursos Udemy] [BTN:Cotizar un curso] [BTN:Cotizar un servicio] [BTN:Redes y contacto]');
                         return;
                     }
                     history.forEach(function (h) { renderMessage(h.sender, h.text); });
@@ -780,6 +812,54 @@ if (!function_exists('awi_render_widget')) {
                     var nextHistory = history.concat([{ sender: 'user', text: value }]);
                     renderMessage('user', value);
                     input.value = '';
+
+                    if (normalized === 'ver cursos') {
+                        showCoursesCatalog();
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'ver servicios') {
+                        showServicesCatalog();
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'ver cursos udemy' || normalized === 'udemy' || normalized === 'cursos en udemy') {
+                        showUdemyCatalog();
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (isInList(courses, value)) {
+                        selectionState = { type: 'curso', value: value };
+                        renderMessage('bot', 'Excelente elección ✅ \"' + value + '\". ¿Deseas cotizar este curso ahora? [BTN:Cotizar este curso] [BTN:Ver otro curso] [BTN:Ver servicios]');
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (isInList(services, value)) {
+                        selectionState = { type: 'servicio', value: value };
+                        renderMessage('bot', 'Perfecto ✅ Servicio seleccionado: \"' + value + '\". ¿Deseas cotizar este servicio? [BTN:Cotizar este servicio] [BTN:Ver otros servicios] [BTN:Ver cursos]');
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'cotizar este curso' && selectionState.type === 'curso' && selectionState.value) {
+                        startQuote('curso', selectionState.value);
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'cotizar este servicio' && selectionState.type === 'servicio' && selectionState.value) {
+                        startQuote('servicio', selectionState.value);
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'ver otro curso') {
+                        showCoursesCatalog();
+                        setHistory(nextHistory);
+                        return;
+                    }
+                    if (normalized === 'ver otros servicios') {
+                        showServicesCatalog();
+                        setHistory(nextHistory);
+                        return;
+                    }
 
                     if (normalized === 'cotizar un curso' || normalized === 'cotizar curso' || normalized === 'cotizar ahora') {
                         startQuote('curso');
